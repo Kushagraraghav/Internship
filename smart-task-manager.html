@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Manifest — Smart Task Manager</title>
+<style>
+  /* ===== Design tokens =====
+     Concept: "Manifest" — an ops-console / cargo-manifest aesthetic.
+     Tasks are entries on a shift manifest, not bubbly to-do bubbles.
+     Color: deep slate base, warm amber signal, cool teal for "done".
+     Type: monospace for metadata (counts, dates, ids), clean grotesk for task text.
+  */
+  :root{
+    --ink-950:#0e1410;
+    --ink-900:#141b16;
+    --ink-800:#1b241e;
+    --ink-700:#26322a;
+    --ink-600:#3a4a3f;
+    --line:#2e3b32;
+    --paper:#eef0e8;
+    --paper-dim:#aebbac;
+    --paper-faint:#7c8a7a;
+    --amber:#e2a23b;
+    --amber-soft:#3a2f1c;
+    --teal:#5fb6a1;
+    --teal-soft:#16302b;
+    --red:#d4685a;
+    --red-soft:#3a1f1c;
+
+    --bg:var(--ink-950);
+    --panel:var(--ink-900);
+    --panel-2:var(--ink-800);
+    --text:var(--paper);
+    --text-dim:var(--paper-dim);
+    --text-faint:var(--paper-faint);
+    --border:var(--line);
+    --accent:var(--amber);
+    --accent-soft:var(--amber-soft);
+
+    --font-display:'Sans Display', 'Avenir Next', 'Segoe UI', sans-serif;
+    --font-body:'Body Grotesk', 'Inter', 'Segoe UI', sans-serif;
+    --font-mono:'Manifest Mono', 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  }
+
+  :root[data-theme="light"]{
+    --bg:#eef0e8;
+    --panel:#f7f8f3;
+    --panel-2:#e9ebe2;
+    --text:#161d18;
+    --text-dim:#4b564c;
+    --text-faint:#7c8a7a;
+    --border:#d2d6c8;
+    --accent:#b97a1f;
+    --accent-soft:#f0dfbd;
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    -webkit-font-smoothing:antialiased;
+    min-height:100vh;
+    transition:background .25s ease, color .25s ease;
+  }
+
+  /* layout shell */
+  .shell{
+    max-width:880px;
+    margin:0 auto;
+    padding:28px 20px 80px;
+  }
+
+  /* ===== Header / masthead ===== */
+  .masthead{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    gap:16px;
+    border-bottom:1px solid var(--border);
+    padding-bottom:18px;
+    margin-bottom:22px;
+  }
+  .masthead-title{
+    font-family:var(--font-mono);
+    text-transform:uppercase;
+    letter-spacing:0.16em;
+    font-size:11px;
+    color:var(--text-faint);
+    margin:0 0 6px;
+  }
+  .masthead h1{
+    margin:0;
+    font-family:var(--font-display);
+    font-weight:800;
+    font-size:30px;
+    letter-spacing:-0.01em;
+    line-height:1.05;
+  }
+  .masthead h1 .strike{
+    color:var(--accent);
+  }
+  .masthead-sub{
+    margin:6px 0 0;
+    font-size:13px;
+    color:var(--text-dim);
+    max-width:46ch;
+  }
+
+  .theme-toggle{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:999px;
+    padding:5px 6px;
+    cursor:pointer;
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:.05em;
+    color:var(--text-dim);
+    user-select:none;
+    flex-shrink:0;
+  }
+  .theme-toggle .dot{
+    width:8px;height:8px;border-radius:50%;
+    background:var(--accent);
+    box-shadow:0 0 0 3px var(--accent-soft);
+  }
+
+  /* ===== Stat strip ===== */
+  .stats{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:1px;
+    background:var(--border);
+    border:1px solid var(--border);
+    border-radius:10px;
+    overflow:hidden;
+    margin-bottom:22px;
+  }
+  .stat{
+    background:var(--panel);
+    padding:14px 14px 12px;
+  }
+  .stat-num{
+    font-family:var(--font-mono);
+    font-size:26px;
+    font-weight:700;
+    line-height:1;
+    color:var(--text);
+  }
+  .stat.is-accent .stat-num{ color:var(--accent); }
+  .stat.is-teal .stat-num{ color:var(--teal); }
+  .stat-label{
+    margin-top:4px;
+    font-size:10.5px;
+    text-transform:uppercase;
+    letter-spacing:.1em;
+    color:var(--text-faint);
+    font-family:var(--font-mono);
+  }
+
+  /* ===== Composer (add task form) ===== */
+  .composer{
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:12px;
+    padding:16px;
+    margin-bottom:22px;
+  }
+  .composer-row1{
+    display:flex;
+    gap:10px;
+  }
+  .composer input[type="text"]{
+    flex:1;
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:12px 14px;
+    color:var(--text);
+    font-size:15px;
+    font-family:var(--font-body);
+    outline:none;
+    transition:border-color .15s ease;
+  }
+  .composer input[type="text"]::placeholder{ color:var(--text-faint); }
+  .composer input[type="text"]:focus{ border-color:var(--accent); }
+
+  .add-btn{
+    background:var(--accent);
+    color:var(--ink-950);
+    border:none;
+    border-radius:8px;
+    padding:0 20px;
+    font-family:var(--font-mono);
+    font-weight:700;
+    font-size:13px;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    cursor:pointer;
+    transition:filter .15s ease, transform .05s ease;
+    white-space:nowrap;
+  }
+  .add-btn:hover{ filter:brightness(1.08); }
+  .add-btn:active{ transform:scale(0.97); }
+  .add-btn:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible{
+    outline:2px solid var(--accent);
+    outline-offset:2px;
+  }
+
+  .composer-row2{
+    display:flex;
+    gap:10px;
+    margin-top:10px;
+    flex-wrap:wrap;
+  }
+  .field-group{
+    display:flex;
+    align-items:center;
+    gap:6px;
+    background:var(--panel-2);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:6px 10px;
+  }
+  .field-group label{
+    font-family:var(--font-mono);
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:.08em;
+    color:var(--text-faint);
+  }
+  .field-group select, .field-group input[type="date"]{
+    background:transparent;
+    border:none;
+    color:var(--text);
+    font-family:var(--font-body);
+    font-size:13px;
+    outline:none;
+    cursor:pointer;
+  }
+  .field-group select option{ background:var(--panel); color:var(--text); }
+
+  /* priority dot swatches inside select rendering via data attr on wrapper */
+  .priority-dot{
+    width:7px;height:7px;border-radius:50%;
+    display:inline-block;
+    margin-right:6px;
+  }
+  .priority-dot.low{ background:var(--teal); }
+  .priority-dot.medium{ background:var(--accent); }
+  .priority-dot.high{ background:var(--red); }
+
+  /* ===== Toolbar: search + filter chips ===== */
+  .toolbar{
+    display:flex;
+    gap:10px;
+    margin-bottom:18px;
+    flex-wrap:wrap;
+    align-items:center;
+  }
+  .search-wrap{
+    flex:1;
+    min-width:160px;
+    position:relative;
+  }
+  .search-wrap input{
+    width:100%;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-radius:8px;
+    padding:10px 12px 10px 32px;
+    color:var(--text);
+    font-size:13px;
+    font-family:var(--font-body);
+    outline:none;
+  }
+  .search-wrap input:focus{ border-color:var(--accent); }
+  .search-wrap svg{
+    position:absolute;
+    left:10px; top:50%;
+    transform:translateY(-50%);
+    width:14px;height:14px;
+    color:var(--text-faint);
+    pointer-events:none;
+  }
+  .filter-chips{
+    display:flex;
+    gap:6px;
+  }
+  .chip{
+    font-family:var(--font-mono);
+    font-size:11px;
+    letter-spacing:.04em;
+    text-transform:uppercase;
+    padding:8px 12px;
+    border-radius:8px;
+    border:1px solid var(--border);
+    background:var(--panel);
+    color:var(--text-faint);
+    cursor:pointer;
+    transition:all .12s ease;
+  }
+  .chip.active{
+    background:var(--accent-soft);
+    color:var(--accent);
+    border-color:var(--accent);
+  }
+
+  /* ===== Section headers ===== */
+  .section{
+    margin-bottom:26px;
+  }
+  .section-head{
+    display:flex;
+    align-items:baseline;
+    gap:10px;
+    margin-bottom:10px;
+    padding-bottom:8px;
+    border-bottom:1px solid var(--border);
+  }
+  .section-head h2{
+    margin:0;
+    font-family:var(--font-mono);
+    font-size:12px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--text-dim);
+  }
+  .section-head .count-badge{
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--text-faint);
+  }
+  .section-head.pending h2{ color:var(--accent); }
+  .section-head.completed h2{ color:var(--teal); }
+
+  /* ===== Task list / manifest entries ===== */
+  .task-list{
+    list-style:none;
+    margin:0;
+    padding:0;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+  }
+  .task{
+    display:flex;
+    align-items:flex-start;
+    gap:12px;
+    background:var(--panel);
+    border:1px solid var(--border);
+    border-left:3px solid var(--text-faint);
+    border-radius:8px;
+    padding:13px 14px;
+    transition:border-color .15s ease, opacity .2s ease, transform .15s ease;
+    animation:enter .22s ease;
+  }
+  @keyframes enter{
+    from{ opacity:0; transform:translateY(-4px); }
+    to{ opacity:1; transform:translateY(0); }
+  }
+  .task.priority-low{ border-left-color:var(--teal); }
+  .task.priority-medium{ border-left-color:var(--accent); }
+  .task.priority-high{ border-left-color:var(--red); }
+  .task.is-done{
+    opacity:0.55;
+  }
+  .task.is-done .task-text{
+    text-decoration:line-through;
+    color:var(--text-faint);
+  }
+  .task.is-removing{
+    opacity:0;
+    transform:translateX(8px) scale(0.98);
+  }
+
+  .check-btn{
+    flex-shrink:0;
+    width:22px;height:22px;
+    border-radius:50%;
+    border:1.5px solid var(--text-faint);
+    background:transparent;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    padding:0;
+    margin-top:1px;
+    transition:all .12s ease;
+  }
+  .check-btn:hover{ border-color:var(--accent); }
+  .task.is-done .check-btn{
+    background:var(--teal);
+    border-color:var(--teal);
+  }
+  .check-btn svg{ width:12px;height:12px; color:var(--ink-950); opacity:0; }
+  .task.is-done .check-btn svg{ opacity:1; }
+
+  .task-body{ flex:1; min-width:0; }
+  .task-text{
+    font-size:14.5px;
+    line-height:1.4;
+    word-break:break-word;
+  }
+  .task-meta{
+    display:flex;
+    gap:10px;
+    margin-top:5px;
+    flex-wrap:wrap;
+  }
+  .task-meta span{
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    letter-spacing:.03em;
+    color:var(--text-faint);
+    display:flex;
+    align-items:center;
+    gap:4px;
+  }
+  .task-meta .due.overdue{ color:var(--red); }
+  .task-meta .due.today{ color:var(--accent); }
+
+  .task-actions{
+    display:flex;
+    gap:6px;
+    flex-shrink:0;
+  }
+  .icon-btn{
+    background:transparent;
+    border:1px solid var(--border);
+    color:var(--text-faint);
+    width:28px;height:28px;
+    border-radius:6px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition:all .12s ease;
+  }
+  .icon-btn:hover{
+    border-color:var(--red);
+    color:var(--red);
+  }
+  .icon-btn svg{ width:13px;height:13px; }
+
+  /* ===== Empty states ===== */
+  .empty{
+    padding:28px 16px;
+    text-align:center;
+    border:1px dashed var(--border);
+    border-radius:8px;
+    color:var(--text-faint);
+    font-size:13px;
+  }
+  .empty strong{ color:var(--text-dim); display:block; margin-bottom:3px; font-family:var(--font-mono); font-size:11px; letter-spacing:.08em; text-transform:uppercase;}
+
+  /* footer */
+  .footer-note{
+    margin-top:30px;
+    text-align:center;
+    font-family:var(--font-mono);
+    font-size:10.5px;
+    color:var(--text-faint);
+    letter-spacing:.05em;
+  }
+
+  @media (max-width:560px){
+    .stats{ grid-template-columns:repeat(2,1fr); }
+    .masthead h1{ font-size:24px; }
+    .composer-row1{ flex-direction:column; }
+    .add-btn{ padding:12px; }
+  }
+
+  @media (prefers-reduced-motion: reduce){
+    .task, .task.is-removing{ animation:none; transition:none; }
+  }
+</style>
+</head>
+<body data-theme="dark">
+<div class="shell">
+
+  <header class="masthead">
+    <div>
+      <p class="masthead-title">Shift Manifest // Task Control</p>
+      <h1>Manifest<span class="strike">.</span></h1>
+      <p class="masthead-sub">Log what's open, check off what's done, keep the board honest.</p>
+    </div>
+    <button class="theme-toggle" id="themeToggle" aria-label="Toggle dark and light mode">
+      <span class="dot"></span>
+      <span id="themeLabel">DARK</span>
+    </button>
+  </header>
+
+  <div class="stats">
+    <div class="stat">
+      <div class="stat-num" id="statTotal">0</div>
+      <div class="stat-label">Total</div>
+    </div>
+    <div class="stat is-accent">
+      <div class="stat-num" id="statPending">0</div>
+      <div class="stat-label">Pending</div>
+    </div>
+    <div class="stat is-teal">
+      <div class="stat-num" id="statDone">0</div>
+      <div class="stat-label">Completed</div>
+    </div>
+    <div class="stat">
+      <div class="stat-num" id="statOverdue">0</div>
+      <div class="stat-label">Overdue</div>
+    </div>
+  </div>
+
+  <form class="composer" id="composerForm">
+    <div class="composer-row1">
+      <input type="text" id="taskInput" placeholder="What needs doing?" maxlength="200" autocomplete="off" />
+      <button type="submit" class="add-btn">Add task</button>
+    </div>
+    <div class="composer-row2">
+      <div class="field-group">
+        <label for="prioritySelect">Priority</label>
+        <select id="prioritySelect">
+          <option value="low">Low</option>
+          <option value="medium" selected>Medium</option>
+          <option value="high">High</option>
+        </select>
+      </div>
+      <div class="field-group">
+        <label for="dueInput">Due</label>
+        <input type="date" id="dueInput" />
+      </div>
+    </div>
+  </form>
+
+  <div class="toolbar">
+    <div class="search-wrap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+      <input type="text" id="searchInput" placeholder="Search tasks…" autocomplete="off" />
+    </div>
+    <div class="filter-chips">
+      <button class="chip active" data-priority="all">All</button>
+      <button class="chip" data-priority="high">High</button>
+      <button class="chip" data-priority="medium">Med</button>
+      <button class="chip" data-priority="low">Low</button>
+    </div>
+  </div>
+
+  <section class="section">
+    <div class="section-head pending">
+      <h2>Pending</h2>
+      <span class="count-badge" id="pendingCount">0 entries</span>
+    </div>
+    <ul class="task-list" id="pendingList"></ul>
+    <div class="empty" id="pendingEmpty" style="display:none;">
+      <strong>Board clear</strong>
+      Nothing pending. Add a task above to get started.
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head completed">
+      <h2>Completed</h2>
+      <span class="count-badge" id="completedCount">0 entries</span>
+    </div>
+    <ul class="task-list" id="completedList"></ul>
+    <div class="empty" id="completedEmpty" style="display:none;">
+      <strong>Nothing closed out yet</strong>
+      Completed tasks will land here.
+    </div>
+  </section>
+
+  <p class="footer-note">Stored locally in this browser · no account, no server</p>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  // ===== Backend Logic Agent: storage + data layer =====
+  const STORAGE_KEY = "manifest.tasks.v1";
+  const THEME_KEY = "manifest.theme.v1";
+
+  function loadTasks(){
+    try{
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if(!raw) return [];
+      const parsed = JSON.parse(raw);
+      if(!Array.isArray(parsed)) return [];
+      return parsed;
+    }catch(e){
+      console.error("Manifest: failed to load tasks", e);
+      return [];
+    }
+  }
+
+  function saveTasks(tasks){
+    try{
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+    }catch(e){
+      console.error("Manifest: failed to save tasks", e);
+    }
+  }
+
+  function genId(){
+    return 'tsk_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,8);
+  }
+
+  let tasks = loadTasks();
+
+  function addTask({text, priority, due}){
+    const task = {
+      id: genId(),
+      text: text.trim(),
+      priority: priority || 'medium',
+      due: due || null,
+      completed: false,
+      createdAt: Date.now()
+    };
+    tasks.unshift(task);
+    saveTasks(tasks);
+    return task;
+  }
+
+  function toggleComplete(id){
+    const t = tasks.find(t => t.id === id);
+    if(t){
+      t.completed = !t.completed;
+      t.completedAt = t.completed ? Date.now() : null;
+      saveTasks(tasks);
+    }
+  }
+
+  function deleteTask(id){
+    tasks = tasks.filter(t => t.id !== id);
+    saveTasks(tasks);
+  }
+
+  // ===== Frontend Agent: rendering =====
+  const pendingList = document.getElementById('pendingList');
+  const completedList = document.getElementById('completedList');
+  const pendingEmpty = document.getElementById('pendingEmpty');
+  const completedEmpty = document.getElementById('completedEmpty');
+  const pendingCount = document.getElementById('pendingCount');
+  const completedCount = document.getElementById('completedCount');
+  const statTotal = document.getElementById('statTotal');
+  const statPending = document.getElementById('statPending');
+  const statDone = document.getElementById('statDone');
+  const statOverdue = document.getElementById('statOverdue');
+  const searchInput = document.getElementById('searchInput');
+  const chips = document.querySelectorAll('.chip');
+
+  let activePriorityFilter = 'all';
+  let searchTerm = '';
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  function formatDue(dateStr){
+    if(!dateStr) return null;
+    const due = new Date(dateStr + 'T00:00:00');
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    const diffDays = Math.round((due - today) / 86400000);
+    const label = due.toLocaleDateString(undefined, { month:'short', day:'numeric' });
+    let cls = '';
+    let text = label;
+    if(diffDays < 0){ cls = 'overdue'; text = label + ' (overdue)'; }
+    else if(diffDays === 0){ cls = 'today'; text = label + ' (today)'; }
+    return { text, cls };
+  }
+
+  function isOverdue(task){
+    if(!task.due || task.completed) return false;
+    const due = new Date(task.due + 'T00:00:00');
+    const today = new Date();
+    today.setHours(0,0,0,0);
+    return due < today;
+  }
+
+  function matchesFilters(task){
+    if(activePriorityFilter !== 'all' && task.priority !== activePriorityFilter) return false;
+    if(searchTerm && !task.text.toLowerCase().includes(searchTerm.toLowerCase())) return false;
+    return true;
+  }
+
+  const priorityRank = { high:0, medium:1, low:2 };
+
+  function renderTaskItem(task){
+    const li = document.createElement('li');
+    li.className = 'task priority-' + task.priority + (task.completed ? ' is-done' : '');
+    li.dataset.id = task.id;
+
+    const dueInfo = formatDue(task.due);
+
+    li.innerHTML = `
+      <button class="check-btn" aria-label="${task.completed ? 'Mark as pending' : 'Mark as completed'}">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><polyline points="20 6 9 17 4 12"/></svg>
+      </button>
+      <div class="task-body">
+        <div class="task-text">${escapeHtml(task.text)}</div>
+        <div class="task-meta">
+          <span class="prio"><span class="priority-dot ${task.priority}"></span>${task.priority}</span>
+          ${dueInfo ? `<span class="due ${dueInfo.cls}">📅 ${dueInfo.text}</span>` : ''}
+        </div>
+      </div>
+      <div class="task-actions">
+        <button class="icon-btn delete-btn" aria-label="Delete task">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M8 6V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"/><path d="M19 6l-1 14a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1L5 6"/></svg>
+        </button>
+      </div>
+    `;
+
+    li.querySelector('.check-btn').addEventListener('click', () => {
+      toggleComplete(task.id);
+      render();
+    });
+
+    li.querySelector('.delete-btn').addEventListener('click', () => {
+      li.classList.add('is-removing');
+      setTimeout(() => {
+        deleteTask(task.id);
+        render();
+      }, 160);
+    });
+
+    return li;
+  }
+
+  function render(){
+    const filtered = tasks.filter(matchesFilters);
+    const pending = filtered.filter(t => !t.completed)
+      .sort((a,b) => priorityRank[a.priority] - priorityRank[b.priority] || b.createdAt - a.createdAt);
+    const completed = filtered.filter(t => t.completed)
+      .sort((a,b) => (b.completedAt||0) - (a.completedAt||0));
+
+    pendingList.innerHTML = '';
+    pending.forEach(t => pendingList.appendChild(renderTaskItem(t)));
+
+    completedList.innerHTML = '';
+    completed.forEach(t => completedList.appendChild(renderTaskItem(t)));
+
+    pendingEmpty.style.display = pending.length ? 'none' : 'block';
+    completedEmpty.style.display = completed.length ? 'none' : 'block';
+
+    pendingCount.textContent = pending.length + (pending.length === 1 ? ' entry' : ' entries');
+    completedCount.textContent = completed.length + (completed.length === 1 ? ' entry' : ' entries');
+
+    // Stats reflect the FULL task set, not the filtered view
+    const allPending = tasks.filter(t => !t.completed);
+    const allDone = tasks.filter(t => t.completed);
+    const allOverdue = tasks.filter(isOverdue);
+
+    statTotal.textContent = tasks.length;
+    statPending.textContent = allPending.length;
+    statDone.textContent = allDone.length;
+    statOverdue.textContent = allOverdue.length;
+  }
+
+  // ===== Integration Agent: wiring up form, search, filters, theme =====
+  const form = document.getElementById('composerForm');
+  const taskInput = document.getElementById('taskInput');
+  const prioritySelect = document.getElementById('prioritySelect');
+  const dueInput = document.getElementById('dueInput');
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const text = taskInput.value.trim();
+    if(!text) {
+      taskInput.focus();
+      return;
+    }
+    addTask({
+      text,
+      priority: prioritySelect.value,
+      due: dueInput.value || null
+    });
+    taskInput.value = '';
+    dueInput.value = '';
+    prioritySelect.value = 'medium';
+    taskInput.focus();
+    render();
+  });
+
+  searchInput.addEventListener('input', (e) => {
+    searchTerm = e.target.value;
+    render();
+  });
+
+  chips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      chips.forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      activePriorityFilter = chip.dataset.priority;
+      render();
+    });
+  });
+
+  // Theme toggle
+  const themeToggle = document.getElementById('themeToggle');
+  const themeLabel = document.getElementById('themeLabel');
+  const root = document.documentElement;
+
+  function applyTheme(theme){
+    root.setAttribute('data-theme', theme);
+    themeLabel.textContent = theme === 'dark' ? 'DARK' : 'LIGHT';
+    try{ localStorage.setItem(THEME_KEY, theme); }catch(e){}
+  }
+
+  let savedTheme = 'dark';
+  try{ savedTheme = localStorage.getItem(THEME_KEY) || 'dark'; }catch(e){}
+  applyTheme(savedTheme);
+
+  themeToggle.addEventListener('click', () => {
+    const current = root.getAttribute('data-theme');
+    applyTheme(current === 'dark' ? 'light' : 'dark');
+  });
+
+  // ===== Initial render =====
+  render();
+})();
+</script>
+</body>
+</html>
